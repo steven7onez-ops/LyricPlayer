@@ -8,20 +8,39 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - name: Unzip project
-        run: unzip -q -o LyricPlayer.zip
+
+      - name: Find and unpack project
+        run: |
+          echo "Files in repo:"
+          find . -maxdepth 3 -not -path './.git/*' -type f | head -50
+          Z=$(find . -maxdepth 3 -iname '*lyric*.zip' -not -path './.git/*' | head -1)
+          if [ -z "$Z" ]; then Z=$(find . -maxdepth 3 -iname '*.zip' -not -path './.git/*' | head -1); fi
+          if [ -n "$Z" ]; then
+            echo "Using zip: $Z"
+            mkdir -p _src
+            unzip -q -o "$Z" -d _src
+            S=$(find _src -name settings.gradle.kts | head -1)
+          else
+            echo "No zip found, using files in repo"
+            S=$(find . -name settings.gradle.kts -not -path './.git/*' | head -1)
+          fi
+          if [ -z "$S" ]; then echo "settings.gradle.kts not found"; exit 1; fi
+          echo "PROJECT_DIR=$(dirname "$S")" >> "$GITHUB_ENV"
+
       - name: Build debug APK
-        working-directory: LyricPlayer
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle assembleDebug --no-daemon
+
       - uses: actions/upload-artifact@v4
         with:
           name: LyricPlayer-apk
-          path: LyricPlayer/app/build/outputs/apk/debug/*.apk
-
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
